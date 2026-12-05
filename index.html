@@ -222,6 +222,9 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 try { enableIndexedDbPersistence(db).catch(() => {}); } catch (e) {}
 
+// Tampal URL Web App Google Apps Script di sini (rujuk arahan setup)
+const SHEET_URL = 'https://script.google.com/macros/s/AKfycbxflDHzWeeILX9_hLZHlmPIiyPsVPN5bd4shAluxHHzZ9YztX8U8y8a0xC_WZ3gP8fO/exec';
+
 const S = { user:null, fid:localStorage.getItem('fid'), family:null, member:null, fees:[], requests:[], cadangan:[], bayaran:[], barang:[], aktiviti:[], rolling:false, tab:'home', unsub:[] };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -335,8 +338,13 @@ function carta() {
 }
 
 /* ---------- LOG AKTIVITI & YURAN BERULANG ---------- */
-function log(teks) {
-  addDoc(famCol('aktiviti'), { teks, oleh: myName() || '', masa: Date.now() }).catch(() => {});
+function log(teks, oleh = myName()) {
+  const rekod = { teks, oleh: oleh || '', masa: Date.now() };
+  addDoc(famCol('aktiviti'), rekod).catch(() => {});
+  if (SHEET_URL) {
+    fetch(SHEET_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ ...rekod, fid: S.fid }) }).catch(() => {});
+  }
 }
 
 function aktivitiHtml() {
@@ -500,6 +508,7 @@ async function createFamily() {
   await setDoc(doc(db, 'families', fid), { anak: [], dicipta: today(), pencipta: S.user.uid });
   await setDoc(doc(db, 'families', fid, 'members', S.user.uid), { role: 'parent', name: S.user.displayName || 'Ibu/Ayah' });
   localStorage.setItem('fid', fid); S.fid = fid;
+  log('Keluarga baru dicipta', S.user.displayName || S.user.email || 'Ibu/Ayah');
   loadMember();
 }
 
@@ -519,6 +528,7 @@ async function joinFamily() {
   batch.update(doc(db, 'jemputan', kod), { guna: true, usedBy: S.user.uid });
   await batch.commit();
   localStorage.setItem('fid', j.fid); S.fid = j.fid;
+  log(`${nama} menyertai keluarga sebagai ${j.role === 'child' ? 'anak' : 'ibu bapa'}`, nama);
   loadMember();
 }
 
@@ -573,6 +583,8 @@ function bindAll() {
   on('addFee', openAddFee);
   on('addChild', openAddChild);
   on('csv', exportCsv);
+  on('csvYuran', exportYuran);
+  on('csvPermohonan', exportPermohonan);
   on('addBarang', addBarang);
   on('hantar', sendRequest);
   on('hantarCad', sendCad);
@@ -688,6 +700,7 @@ function renderParent() {
         return `<div style="margin-bottom:14px"><strong>${esc(n)}</strong><small style="display:block;color:var(--ink-soft)">${RM(pd)} daripada ${RM(tot)} · tertunggak ${RM(owedFor(n))}</small><div class="bar"><div style="width:${pct}%"></div></div></div>`;
       }).join('') : '<div class="empty">Belum ada anak didaftarkan.</div>'}</div>
       <button id="csv" class="primary" style="width:100%">Muat turun rekod bayaran (CSV)</button>
+      <div class="actions"><button id="csvYuran">Senarai yuran (CSV)</button><button id="csvPermohonan">Permohonan (CSV)</button></div>
       <p class="hint">Fail CSV boleh dibuka dengan Excel atau Google Sheets.</p>`;
   } else if (S.tab === 'barang') {
     $('app').innerHTML = barangHtml(true);
@@ -885,6 +898,7 @@ function openInvite(role) {
       $('err').hidden = false;
       return;
     }
+    log(`Kod jemputan ${role === 'child' ? 'untuk anak ' + nama : 'untuk ibu atau ayah'} dijana`);
     $('jana').hidden = true;
     $('hasil').innerHTML = `<p class="hint" style="margin-top:14px">Berikan kod ini. Ia hanya boleh digunakan sekali:</p><div class="code">${kod}</div>`;
   };
@@ -922,17 +936,26 @@ function openAddChild() {
   };
 }
 
-function exportCsv() {
-  const rows = [['Tarikh', 'Anak', 'Yuran', 'Jumlah (RM)']];
-  [...S.bayaran].sort((a, b) => (a.date || '').localeCompare(b.date || ''))
-    .forEach(b => rows.push([b.date || '', b.child || '', b.feeName || '', b.amount || 0]));
-  const csv = '\uFEFF' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+function muatTurunCsv(nama, rows) {
+  const csv = '\uFEFF' + rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = `rekod-bayaran-${today()}.csv`;
+  a.download = `${nama}-${today()}.csv`;
   a.click();
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+
+function exportCsv() { muatTurunCsv('rekod-bayaran', [['Tarikh', 'Anak', 'Yuran', 'Jumlah (RM)'],
+  ...[...S.bayaran].sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+    .map(b => [b.date || '', b.child || '', b.feeName || '', b.amount || 0])]); }
+
+function exportYuran() { muatTurunCsv('senarai-yuran', [['Anak', 'Yuran', 'Jumlah (RM)', 'Dibayar (RM)', 'Baki (RM)', 'Tarikh tutup', 'Ulang automatik (bulan)'],
+  ...[...S.fees].sort((a, b) => (a.child || '').localeCompare(b.child || '') || (a.due || '').localeCompare(b.due || ''))
+    .map(f => [f.child, f.name, f.total || 0, f.paid || 0, Math.max(balance(f), 0), f.due || '', f.ulangBulan || ''])]); }
+
+function exportPermohonan() { muatTurunCsv('permohonan', [['Tarikh', 'Anak', 'Tujuan', 'Yuran', 'Jumlah (RM)', 'Status', 'Nota'],
+  ...[...S.requests].sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+    .map(r => [r.date || '', r.child || '', r.purpose || '', (S.fees.find(f => f.id === r.feeId)?.name) || '', r.amount || 0, STATUS[r.status] || r.status, r.note || ''])]); }
+
 </script>
 </body>
 </html>
