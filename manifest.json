@@ -1,0 +1,26 @@
+{
+  "name": "Belanja Anak",
+  "short_name": "Belanja Anak",
+  "description": "Kawal perbelanjaan, sejahtera keluarga. Urus yuran sekolah dan kos asrama anak.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F5F0FC",
+  "theme_color": "#4B2A8A",
+  "lang": "ms",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
