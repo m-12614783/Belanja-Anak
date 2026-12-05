@@ -223,9 +223,9 @@ const db = getFirestore(app);
 try { enableIndexedDbPersistence(db).catch(() => {}); } catch (e) {}
 
 // Tampal URL Web App Google Apps Script di sini (rujuk arahan setup)
-const SHEET_URL = 'https://script.google.com/macros/s/AKfycby7LV2CZa9EGWpNhDWjDY0TO_Zh2fSTayhe3QyFGZTzNEJfURd2oT9_KKPMEnR5YX2B/exec';
+const SHEET_URL = 'https://script.google.com/macros/s/AKfycbxflDHzWeeILX9_hLZHlmPIiyPsVPN5bd4shAluxHHzZ9YztX8U8y8a0xC_WZ3gP8fO/exec';
 
-const S = { user:null, fid:localStorage.getItem('fid'), family:null, member:null, fees:[], requests:[], cadangan:[], bayaran:[], barang:[], aktiviti:[], rolling:false, tab:'home', unsub:[] };
+const S = { user:null, fid:localStorage.getItem('fid'), family:null, member:null, fees:[], requests:[], cadangan:[], bayaran:[], barang:[], aktiviti:[], belanja:[], simpanan:[], tabung:[], rolling:false, tab:'home', unsub:[] };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const RM = n => 'RM ' + Number(n).toLocaleString('ms-MY', { maximumFractionDigits: 2 });
@@ -366,6 +366,134 @@ async function rolloverFees() {
       log(`Yuran ${f.name} (${f.child}) diulang automatik hingga ${tarikh(nextDue)}`);
     }
   }
+}
+
+/* ---------- BELANJA, TABUNG, KOMEN, PENJAGA ---------- */
+function ringkasanHarian() {
+  const menunggu = S.requests.filter(r => r.status === 'dihantar');
+  const segera = menunggu.filter(r => r.keutamaan === 'Segera').length;
+  const tutup = S.fees.filter(f => balance(f) > 0 && f.due && daysLeft(f.due) >= 0 && daysLeft(f.due) <= 7).length;
+  return `<div class="card"><strong>Ringkasan hari ini</strong>
+    <p class="hint" style="font-size:14px;color:#2A1B4D">${menunggu.length} permohonan menunggu${segera ? ` (${segera} segera)` : ''} · ${tutup} yuran tarikh tutup dalam 7 hari</p></div>`;
+}
+
+function belanjaBulan(nama) {
+  return S.belanja.filter(b => b.child === nama && (b.tarikh || '').startsWith(today().slice(0, 7)))
+    .reduce((s, b) => s + (b.jumlah || 0), 0);
+}
+const hadFor = nama => S.family?.had?.[nama] || 0;
+const simpananJumlah = nama => S.simpanan.filter(x => x.child === nama).reduce((s, x) => s + (x.jumlah || 0), 0);
+const tabungFor = nama => S.tabung.find(t => t.child === nama);
+
+function bahagianBelanja() {
+  const nama = myName();
+  const had = hadFor(nama), bulan = belanjaBulan(nama);
+  const t = tabungFor(nama);
+  const sasaran = t?.sasaran || 0, kumpul = simpananJumlah(nama);
+  const pct = sasaran ? Math.min(100, Math.round(kumpul / sasaran * 100)) : 0;
+  return `
+    <h2>Belanja saya</h2>
+    <div class="card">
+      <div class="row"><div><strong>Bulan ini</strong><small>${had ? `Had ${RM(had)}` : 'Belum ada had'}</small></div>
+        <strong style="${had && bulan > had ? 'color:var(--clay)' : ''}">${RM(bulan)}</strong></div>
+      ${had && bulan > had ? '<p class="err">Belanja bulan ini melebihi had.</p>' : ''}
+      <label for="bt">Catat belanja hari ini</label><input id="bt" placeholder="Contoh: Makan kantin">
+      <label for="bj">Jumlah (RM)</label><input id="bj" type="number" min="0.01" step="0.01" inputmode="decimal">
+      <button class="primary" id="catatBelanja" style="width:100%;margin-top:10px">Catat</button>
+      <p class="err" id="berrB" hidden></p>
+    </div>
+    <h2>Tabung simpanan</h2>
+    <div class="card">
+      ${t ? `<p style="margin:0 0 6px"><strong>${esc(t.matlamat)}</strong> · sasaran ${RM(sasaran)}</p>
+        <div class="bar"><div style="width:${pct}%"></div></div>
+        <p class="hint">Dikumpul ${RM(kumpul)} (${pct}%)</p>` : '<p class="hint">Tetapkan matlamat simpanan anda.</p>'}
+      <label for="tm">Matlamat</label><input id="tm" placeholder="Contoh: Jersi sukan" value="${esc(t?.matlamat || '')}">
+      <label for="ts">Sasaran (RM)</label><input id="ts" type="number" min="1" value="${sasaran || ''}" inputmode="decimal">
+      <button id="simpanTabung" style="width:100%;margin-top:10px">Simpan matlamat</button>
+      <label for="js">Tambah simpanan (RM)</label><input id="js" type="number" min="0.01" step="0.01" inputmode="decimal">
+      <button class="primary" id="tambahSimpanan" style="width:100%;margin-top:10px">Tambah simpanan</button>
+      <p class="err" id="berrT" hidden></p>
+    </div>`;
+}
+
+function bahagianBelanjaIbu() {
+  const names = childNames();
+  if (!names.length) return '';
+  return `<h2>Belanja dan tabung</h2><div class="card">${names.map(n => {
+    const had = hadFor(n), bulan = belanjaBulan(n), t = tabungFor(n);
+    return `<div class="row"><div><strong>${esc(n)}</strong>
+      <small>Belanja bulan ini ${RM(bulan)} · had ${had ? RM(had) : 'belum ditetapkan'}${t ? ` · tabung ${RM(simpananJumlah(n))} / ${RM(t.sasaran)}` : ''}</small></div>
+      <button class="ghost" data-had="${esc(n)}">Tetapkan had</button></div>`;
+  }).join('')}</div>`;
+}
+
+function openHad(nama) {
+  showDlg(`<h2 style="margin-top:0">Had belanja bulanan</h2><p class="hint">${esc(nama)}</p>
+    <label for="hd">Had bulanan (RM)</label><input id="hd" type="number" min="0" value="${hadFor(nama) || ''}" inputmode="decimal">
+    <p class="err" id="err" hidden></p>
+    <div class="actions"><button type="button" id="batal">Batal</button><button type="button" class="primary" id="simpan">Simpan</button></div>`);
+  $('batal').onclick = () => dlg.close();
+  $('simpan').onclick = async () => {
+    const v = Number($('hd').value);
+    if (!v || v < 0) { $('err').textContent = 'Masukkan had yang sah.'; $('err').hidden = false; return; }
+    await updateDoc(doc(db, 'families', S.fid), { ['had.' + nama]: v });
+    log(`Had belanja bulanan ${nama} ditetapkan kepada ${RM(v)}`);
+    dlg.close();
+  };
+}
+
+async function catatBelanja() {
+  const teks = $('bt').value.trim(), jumlah = Number($('bj').value);
+  if (!teks || !jumlah) { $('berrB').textContent = 'Isi nama belanja dan jumlah.'; $('berrB').hidden = false; return; }
+  await addDoc(famCol('belanja'), { child: myName(), teks, jumlah, tarikh: today(), oleh: myName() });
+  log(`${myName()} mencatat belanja ${teks} (${RM(jumlah)})`);
+}
+
+async function simpanTabung() {
+  const matlamat = $('tm').value.trim(), sasaran = Number($('ts').value);
+  if (!matlamat || !sasaran) { $('berrT').textContent = 'Isi matlamat dan sasaran.'; $('berrT').hidden = false; return; }
+  await setDoc(doc(db, 'families', S.fid, 'tabung', S.user.uid), { child: myName(), matlamat, sasaran });
+  log(`${myName()} menetapkan matlamat tabung: ${matlamat} (${RM(sasaran)})`);
+}
+
+async function tambahSimpanan() {
+  const jumlah = Number($('js').value);
+  if (!jumlah) { $('berrT').textContent = 'Masukkan jumlah simpanan.'; $('berrT').hidden = false; return; }
+  await addDoc(famCol('simpanan'), { child: myName(), jumlah, tarikh: today(), oleh: myName() });
+  log(`${myName()} menambah simpanan ${RM(jumlah)}`);
+}
+
+function openKomen(reqId) {
+  const r = S.requests.find(x => x.id === reqId);
+  showDlg(`<h2 style="margin-top:0">Komen</h2><p class="hint">${esc(r?.purpose || '')} · ${esc(r?.child || '')}</p>
+    <div id="senarai" class="card" style="max-height:240px;overflow:auto;margin:8px 0"><div class="empty">Memuatkan...</div></div>
+    <textarea id="kt" rows="2" placeholder="Tulis komen..."></textarea>
+    <div class="actions"><button type="button" id="tutup">Tutup</button><button type="button" class="primary" id="hantarK">Hantar</button></div>`);
+  const unsub = onSnapshot(collection(db, 'families', S.fid, 'requests', reqId, 'komen'), snap => {
+    const list = snap.docs.map(d => d.data()).sort((a, b) => (a.masa || 0) - (b.masa || 0));
+    $('senarai').innerHTML = list.length ? list.map(k => `<div class="row"><div><strong style="font-weight:500">${esc(k.teks)}</strong>
+      <small>${esc(k.oleh)} · ${new Date(k.masa).toLocaleString('ms-MY', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</small></div></div>`).join('')
+      : '<div class="empty">Belum ada komen.</div>';
+  });
+  dlg.addEventListener('close', () => unsub(), { once: true });
+  $('tutup').onclick = () => dlg.close();
+  $('hantarK').onclick = async () => {
+    const t = $('kt').value.trim();
+    if (!t) return;
+    await addDoc(collection(db, 'families', S.fid, 'requests', reqId, 'komen'), { teks: t, oleh: myName() || '', masa: Date.now() });
+    $('kt').value = '';
+  };
+}
+
+function renderPenjaga() {
+  const names = childNames();
+  const totalOwed = names.reduce((s, n) => s + owedFor(n), 0);
+  $('app').innerHTML = `
+    <div class="hero"><p>Jumlah tertunggak semua anak</p><div class="amount">${RM(totalOwed)}</div><p>Peranan penjaga: lihat sahaja</p></div>
+    ${remindersHtml()}
+    <h2>Baki setiap anak</h2>
+    <div class="card">${names.length ? names.map(n => `<div class="row"><div><strong>${esc(n)}</strong><small>${feesFor(n).length} yuran</small></div><strong>${RM(owedFor(n))}</strong></div>`).join('') : '<div class="empty">Belum ada anak didaftarkan.</div>'}</div>
+    ${aktivitiHtml()}`;
 }
 
 /* ---------- PEMILIH HALAMAN & MANUAL ---------- */
@@ -539,7 +667,7 @@ async function loadMember() {
   if (!ms.exists()) { localStorage.removeItem('fid'); S.fid = null; return renderSetup(); }
   S.member = ms.data();
   S.unsub.push(onSnapshot(doc(db, 'families', S.fid), s => { S.family = s.data(); render(); }));
-  const cols = { fees:'fees', requests:'requests', cadangan:'cadangan', bayaran:'bayaran', barang:'barang', aktiviti:'aktiviti' };
+  const cols = { fees:'fees', requests:'requests', cadangan:'cadangan', bayaran:'bayaran', barang:'barang', aktiviti:'aktiviti', belanja:'belanja', simpanan:'simpanan', tabung:'tabung' };
   for (const [key, name] of Object.entries(cols))
     S.unsub.push(onSnapshot(famCol(name), s => {
       S[key] = s.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -553,7 +681,7 @@ async function loadMember() {
 function render() {
   if (!S.member) return;
   $('peranLabel').textContent = isParent() ? 'Ibu bapa' : 'Anak';
-  const tabs = isParent()
+  const tabs = S.member?.role === 'penjaga' ? [['home','Laman']] : isParent()
     ? [['home','Laman'],['semak','Semak'],['yuran','Yuran'],['ringkasan','Ringkas'],['barang','Barang']]
     : [['home','Laman'],['mohon','Mohon'],['cadang','Cadang'],['status','Status'],['barang','Barang']];
   if (!tabs.some(t => t[0] === S.tab)) S.tab = 'home';
@@ -562,7 +690,7 @@ function render() {
   $('nav').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); });
   moveInd($('seg'));
   $('seg').querySelector('[aria-current]')?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
-  isParent() ? renderParent() : renderChild();
+  isParent() ? renderParent() : S.member?.role === 'penjaga' ? renderPenjaga() : renderChild();
   bindAll();
 }
 
@@ -588,6 +716,12 @@ function bindAll() {
   on('addBarang', addBarang);
   on('hantar', sendRequest);
   on('hantarCad', sendCad);
+  on('jempPenjaga', () => openInvite('penjaga'));
+  on('catatBelanja', catatBelanja);
+  on('simpanTabung', simpanTabung);
+  on('tambahSimpanan', tambahSimpanan);
+  document.querySelectorAll('[data-komen]').forEach(b => b.onclick = () => openKomen(b.dataset.komen));
+  document.querySelectorAll('[data-had]').forEach(b => b.onclick = () => openHad(b.dataset.had));
 }
 
 /* ---------- KOMPONEN KONGSI ---------- */
@@ -643,7 +777,7 @@ async function toggleBarang(id) {
 
 /* ---------- IBU BAPA ---------- */
 function renderParent() {
-  const pending = S.requests.filter(r => r.status === 'dihantar');
+  const pending = S.requests.filter(r => r.status === 'dihantar').sort((a, b) => (b.keutamaan === 'Segera') - (a.keutamaan === 'Segera'));
   const cadPending = S.cadangan.filter(c => c.status === 'dihantar');
   const names = childNames();
   const totalOwed = names.reduce((s, n) => s + owedFor(n), 0);
@@ -656,10 +790,11 @@ function renderParent() {
         <div class="stat warn"><p>Menunggu semakan</p><strong>${pending.length}</strong></div>
         <div class="stat"><p>Tarikh tutup terdekat</p><strong>${nearest ? tarikh(nearest.due) : '-'}</strong></div>
       </div>
+      ${ringkasanHarian()}
       ${remindersHtml()}
       <h2>Permohonan menunggu</h2>
       <div class="card">${pending.length ? pending.map(r => `
-        <div class="row"><div><strong>${esc(r.purpose)}</strong><small>${esc(r.child)} · ${RM(r.amount)}</small></div>
+        <div class="row"><div><strong>${esc(r.purpose)}</strong><small>${esc(r.child)} · ${RM(r.amount)}${r.keutamaan === 'Segera' ? ' · <span style="color:var(--clay)">Segera</span>' : ''}</small></div>
         <button class="ghost" data-open="${r.id}">Semak</button></div>`).join('') : '<div class="empty">Tiada permohonan menunggu.</div>'}</div>
       ${cadPending.length ? `<h2>Cadangan yuran</h2><div class="card">${cadPending.map(c => `
         <div class="row"><div><strong>${esc(c.name)}</strong><small>${esc(c.child)} · ${RM(c.total)} · tutup ${tarikh(c.due)}</small>${c.note ? `<small>${esc(c.note)}</small>` : ''}</div>
@@ -667,7 +802,7 @@ function renderParent() {
       ${aktivitiHtml()}
       <h2>Jemput ahli keluarga</h2>
       <div class="card"><p class="hint">Setiap kod hanya boleh guna sekali. Kod untuk anak sudah tetapkan nama anak.</p>
-        <div class="actions"><button id="jempIbu">Jemput ibu atau ayah</button><button id="jempAnak">Jemput anak</button></div></div>`;
+        <div class="actions"><button id="jempIbu">Jemput ibu atau ayah</button><button id="jempAnak">Jemput anak</button></div><div class="actions"><button id="jempPenjaga" style="grid-column:1/3">Jemput penjaga (nenek, datuk)</button></div></div>`;
   } else if (S.tab === 'semak') {
     const list = [...S.requests].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     $('app').innerHTML = `<h2 style="margin-top:0">Semua permohonan</h2><div class="card">${list.length ? list.map(r => `
@@ -691,6 +826,7 @@ function renderParent() {
         <div class="stat"><p>Dibayar bulan ini</p><strong>${RM(bulanIni)}</strong></div>
         <div class="stat"><p>Jumlah dibayar sejak mula</p><strong>${RM(jumlahBayar)}</strong></div>
       </div>
+      ${bahagianBelanjaIbu()}
       ${carta()}
       <h2>Kemajuan setiap anak</h2>
       <div class="card">${names.length ? names.map(n => {
@@ -717,6 +853,7 @@ function renderChild() {
     $('app').innerHTML = `
       <div class="hero"><p>Baki tertunggak anda</p><div class="amount">${RM(owed)}</div><p>Hanya untuk dilihat. Tiada perubahan boleh dibuat di sini.</p></div>
       ${remindersHtml()}
+      ${bahagianBelanja()}
       ${aktivitiHtml()}
       <h2>Senarai yuran</h2>
       <div class="card">${feesFor(nama).length ? feesFor(nama).map(f => `
@@ -732,6 +869,7 @@ function renderChild() {
         <label for="mp">Tujuan</label><input id="mp" placeholder="Contoh: Buku teks Tingkatan 2">
         <label for="md">Tarikh perlu dibayar</label><input id="md" type="date">
         <label for="mn">Nota (pilihan)</label><textarea id="mn" rows="3"></textarea>
+        <label for="mk">Keutamaan</label><select id="mk"><option>Biasa</option><option>Segera</option></select>
         <p class="err" id="merr" hidden></p>
         <button class="primary" id="hantar" style="width:100%;margin-top:14px">Hantar permohonan</button>
       </div>` : '<div class="empty">Tiada yuran tertunggak untuk dimohon.</div>';
@@ -755,6 +893,7 @@ function renderChild() {
       <div class="row" style="flex-wrap:wrap"><div><strong>${esc(r.purpose)}</strong><small>${RM(r.amount)} · ${tarikh(r.date)}</small></div>
       ${badge(r.status)}
       ${r.status === 'dibayar' ? receiptThumbs(r.feeId) : ''}
+      <button class="ghost" data-komen="${r.id}">Komen</button>
       ${r.status === 'ditolak' ? `<div style="width:100%;margin-top:8px"><button class="ghost" data-resend="${r.id}">Hantar semula</button></div>` : ''}</div>`).join('') : '<div class="empty">Belum ada permohonan.</div>'}</div>`;
   } else if (S.tab === 'barang') {
     $('app').innerHTML = barangHtml(true);
@@ -768,7 +907,7 @@ async function sendRequest() {
   const fail = m => { err.textContent = m; err.hidden = false; };
   if (!amt || amt <= 0 || amt > balance(f)) return fail(`Jumlah mesti antara RM 1 dan ${RM(balance(f))}.`);
   if (!p || !d) return fail('Isi tujuan dan tarikh.');
-  await addDoc(famCol('requests'), { childUid: S.user.uid, child: myName(), feeId: f.id, amount: amt, purpose: p, date: today(), note: $('mn').value.trim(), status: 'dihantar' });
+  await addDoc(famCol('requests'), { childUid: S.user.uid, child: myName(), feeId: f.id, amount: amt, purpose: p, date: today(), note: $('mn').value.trim(), status: 'dihantar', keutamaan: $('mk').value });
   log(`${myName()} menghantar permohonan ${p} (${RM(amt)})`);
   S.tab = 'status'; render();
 }
@@ -810,7 +949,8 @@ function openReview(id) {
     <div class="actions"><button type="button" class="danger" id="tolak">Tolak</button><button type="button" class="primary" id="luluskan">Luluskan</button></div>
     <div class="confirm" id="conf" hidden><p><strong>Luluskan permohonan ini?</strong><br>Kelulusan muktamad dan tidak boleh ditarik balik.</p>
       <div class="actions"><button type="button" id="batal">Batal</button><button type="button" class="primary" id="sahkan">Sahkan</button></div></div>
-    <button type="button" class="ghost" style="width:100%;margin-top:10px" id="tutup">Tutup</button>`);
+    <button type="button" class="ghost" style="width:100%;margin-top:10px" id="tutup">Tutup</button><button type="button" class="ghost" id="kom" style="width:100%">Komen</button>`);
+  $('kom').onclick = () => openKomen(id);
   $('tutup').onclick = () => dlg.close();
   $('luluskan').onclick = () => $('conf').hidden = false;
   $('batal').onclick = () => $('conf').hidden = true;
@@ -886,9 +1026,9 @@ function openRenew(feeId) {
 }
 
 function openInvite(role) {
-  const titel = role === 'child' ? 'Jemput anak' : 'Jemput ibu atau ayah';
+  const titel = role === 'child' ? 'Jemput anak' : role === 'penjaga' ? 'Jemput penjaga' : 'Jemput ibu atau ayah';
   showDlg(`<h2 style="margin-top:0">${titel}</h2>
-    ${role === 'child' ? `<label for="jn">Nama anak (seperti yang akan ditaip anak)</label><input id="jn" placeholder="Contoh: Aiman">` : '<p class="hint">Kod ini untuk ibu atau ayah yang lain.</p>'}
+    ${role === 'child' ? `<label for="jn">Nama anak (seperti yang akan ditaip anak)</label><input id="jn" placeholder="Contoh: Aiman">` : (role === 'penjaga' ? '<p class="hint">Kod ini untuk penjaga, contohnya nenek atau datuk. Penjaga hanya boleh lihat baki dan aktiviti.</p>' : '<p class="hint">Kod ini untuk ibu atau ayah yang lain.</p>')}
     <p class="err" id="err" hidden></p>
     <div class="actions"><button type="button" id="batal">Tutup</button><button type="button" class="primary" id="jana">Jana kod</button></div>
     <div id="hasil"></div>`);
