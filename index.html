@@ -822,12 +822,12 @@ async function compressImage(file) {
   const url = URL.createObjectURL(file);
   const img = new Image();
   await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
-  const k = Math.min(1, 900 / Math.max(img.width, img.height));
+  const k = Math.min(1, 800 / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
   c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   URL.revokeObjectURL(url);
-  return c.toDataURL('image/jpeg', 0.7);
+  return c.toDataURL('image/jpeg', 0.6);
 }
 
 function openPay(feeId) {
@@ -842,19 +842,27 @@ function openPay(feeId) {
     <div class="actions"><button type="button" id="batal">Batal</button><button type="button" class="primary" id="simpan">Simpan</button></div>`);
   $('batal').onclick = () => dlg.close();
   $('simpan').onclick = async () => {
+    const btn = $('simpan'), err = $('err');
+    const gagal = m => { err.textContent = m; err.hidden = false; btn.disabled = false; btn.textContent = 'Simpan'; };
     const v = Number($('amt').value);
-    if (!v || v <= 0 || v > bal) { $('err').textContent = `Masukkan jumlah antara RM 1 dan ${RM(bal)}.`; $('err').hidden = false; return; }
-    $('simpan').disabled = true; $('simpan').textContent = 'Menyimpan...';
-    const file = $('resit').files[0];
-    const resit = file ? await compressImage(file) : null;
-    const jumlahBaru = (f.paid || 0) + v;
-    await addDoc(famCol('bayaran'), { feeId: f.id, feeName: f.name, child: f.child, amount: v, date: $('tarikhBayar').value || today(), resit });
-    await updateDoc(doc(db, 'families', S.fid, 'fees', f.id), { paid: jumlahBaru });
-    log(`Bayaran ${RM(v)} untuk ${f.name} (${f.child}) direkod`);
-    const lunas = f.total - jumlahBaru <= 0;
-    for (const r of S.requests.filter(r => r.feeId === f.id && r.status === 'lulus' && (v >= r.amount || lunas)))
-      await updateDoc(doc(db, 'families', S.fid, 'requests', r.id), { status: 'dibayar' });
-    dlg.close();
+    if (!v || v <= 0 || v > bal) return gagal(`Masukkan jumlah antara RM 1 dan ${RM(bal)}.`);
+    btn.disabled = true; btn.textContent = 'Menyimpan...';
+    try {
+      const file = $('resit').files[0];
+      const resit = file ? await compressImage(file) : null;
+      if (resit && resit.length > 900000) return gagal('Gambar resit terlalu besar. Cuba gambar lain atau ambil gambar yang lebih kecil.');
+      const jumlahBaru = (f.paid || 0) + v;
+      await addDoc(famCol('bayaran'), { feeId: f.id, feeName: f.name, child: f.child, amount: v, date: $('tarikhBayar').value || today(), resit });
+      await updateDoc(doc(db, 'families', S.fid, 'fees', f.id), { paid: jumlahBaru });
+      const lunas = f.total - jumlahBaru <= 0;
+      for (const r of S.requests.filter(r => r.feeId === f.id && r.status === 'lulus' && (v >= r.amount || lunas)))
+        await updateDoc(doc(db, 'families', S.fid, 'requests', r.id), { status: 'dibayar' });
+      log(`Bayaran ${RM(v)} untuk ${f.name} (${f.child}) direkod`);
+      dlg.close();
+    } catch (e) {
+      console.error(e);
+      gagal('Bayaran tidak dapat disimpan. Semak sambungan internet, kemudian cuba lagi. Jika masih gagal, pastikan peraturan Firestore terbaru sudah dipublish.');
+    }
   };
 }
 
