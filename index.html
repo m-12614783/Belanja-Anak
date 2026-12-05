@@ -223,7 +223,7 @@ const db = getFirestore(app);
 try { enableIndexedDbPersistence(db).catch(() => {}); } catch (e) {}
 
 // Tampal URL Web App Google Apps Script di sini (rujuk arahan setup)
-const SHEET_URL = 'https://script.google.com/macros/s/AKfycbwem16aQ9wrXm8_nv0v8huB8VvJtefo0BuCtBxxo2J492JLcsxQbKT5WJHeUIAFn0rT/exec';
+const SHEET_URL = 'https://script.google.com/macros/s/AKfycbxflDHzWeeILX9_hLZHlmPIiyPsVPN5bd4shAluxHHzZ9YztX8U8y8a0xC_WZ3gP8fO/exec';
 
 const S = { user:null, fid:localStorage.getItem('fid'), family:null, member:null, fees:[], requests:[], cadangan:[], bayaran:[], barang:[], aktiviti:[], belanja:[], simpanan:[], tabung:[], rolling:false, tab:'home', unsub:[] };
 const $ = id => document.getElementById(id);
@@ -374,7 +374,7 @@ function ringkasanHarian() {
   const segera = menunggu.filter(r => r.keutamaan === 'Segera').length;
   const tutup = S.fees.filter(f => balance(f) > 0 && f.due && daysLeft(f.due) >= 0 && daysLeft(f.due) <= 7).length;
   return `<div class="card"><strong>Ringkasan hari ini</strong>
-    <p class="hint" style="font-size:14px;color:#2A1B4D">${menunggu.length} permohonan menunggu${segera ? ` (${segera} segera)` : ''} · ${tutup} yuran tarikh tutup dalam 7 hari</p></div>`;
+    <p class="hint" style="font-size:14px;color:#2A1B4D">${menunggu.length} permohonan menunggu${segera ? ` <strong style="color:#D6336C">(${segera} segera)</strong>` : ''} · ${tutup} yuran tarikh tutup dalam 7 hari</p></div>`;
 }
 
 function belanjaBulan(nama) {
@@ -794,7 +794,7 @@ function renderParent() {
       ${remindersHtml()}
       <h2>Permohonan menunggu</h2>
       <div class="card">${pending.length ? pending.map(r => `
-        <div class="row"><div><strong>${esc(r.purpose)}</strong><small>${esc(r.child)} · ${RM(r.amount)}${r.keutamaan === 'Segera' ? ' · <span style="color:var(--clay)">Segera</span>' : ''}</small></div>
+        <div class="row" style="${r.keutamaan === 'Segera' ? 'background:#FFE0EA;border-radius:10px;padding:12px;border-bottom:none;margin-bottom:6px;' : ''}"><div><strong style="${r.keutamaan === 'Segera' ? 'color:#D6336C' : ''}">${esc(r.purpose)}</strong><small>${esc(r.child)} · ${RM(r.amount)}${r.keutamaan === 'Segera' ? ' · <span style="color:var(--clay)">Segera</span>' : ''}</small></div>
         <button class="ghost" data-open="${r.id}">Semak</button></div>`).join('') : '<div class="empty">Tiada permohonan menunggu.</div>'}</div>
       ${cadPending.length ? `<h2>Cadangan yuran</h2><div class="card">${cadPending.map(c => `
         <div class="row"><div><strong>${esc(c.name)}</strong><small>${esc(c.child)} · ${RM(c.total)} · tutup ${tarikh(c.due)}</small>${c.note ? `<small>${esc(c.note)}</small>` : ''}</div>
@@ -806,7 +806,7 @@ function renderParent() {
   } else if (S.tab === 'semak') {
     const list = [...S.requests].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     $('app').innerHTML = `<h2 style="margin-top:0">Semua permohonan</h2><div class="card">${list.length ? list.map(r => `
-      <div class="row"><div><strong>${esc(r.purpose)}</strong><small>${esc(r.child)} · ${RM(r.amount)} · ${tarikh(r.date)}</small></div>
+      <div class="row" style="${r.keutamaan === 'Segera' && r.status === 'dihantar' ? 'background:#FFE0EA;border-radius:10px;padding:12px;border-bottom:none;margin-bottom:6px;' : ''}"><div><strong style="${r.keutamaan === 'Segera' && r.status === 'dihantar' ? 'color:#D6336C' : ''}">${esc(r.purpose)}</strong><small>${esc(r.child)} · ${RM(r.amount)} · ${tarikh(r.date)}</small></div>
       ${r.status === 'dihantar' ? `<button class="ghost" data-open="${r.id}">Semak</button>` : badge(r.status)}</div>`).join('') : '<div class="empty">Belum ada permohonan.</div>'}</div>`;
   } else if (S.tab === 'yuran') {
     $('app').innerHTML = receiptsHtml() + names.map(n => `
@@ -908,7 +908,7 @@ async function sendRequest() {
   if (!amt || amt <= 0 || amt > balance(f)) return fail(`Jumlah mesti antara RM 1 dan ${RM(balance(f))}.`);
   if (!p || !d) return fail('Isi tujuan dan tarikh.');
   await addDoc(famCol('requests'), { childUid: S.user.uid, child: myName(), feeId: f.id, amount: amt, purpose: p, date: today(), note: $('mn').value.trim(), status: 'dihantar', keutamaan: $('mk').value });
-  log(`${myName()} menghantar permohonan ${p} (${RM(amt)})`);
+  log(`${myName()} menghantar permohonan ${p} (${RM(amt)})${$('mk').value === 'Segera' ? ' - SEGERA' : ''}`);
   S.tab = 'status'; render();
 }
 
@@ -938,6 +938,7 @@ function openReview(id) {
   const fee = S.fees.find(f => f.id === r.feeId);
   const after = owedFor(r.child) - r.amount;
   showDlg(`<h2 style="margin-top:0">Semak permohonan</h2>
+    ${r.keutamaan === 'Segera' ? '<p style="margin:0 0 10px;padding:8px 12px;border-radius:10px;background:#FFE0EA;color:#D6336C;font-weight:600">Permohonan SEGERA</p>' : ''}
     <div class="card" style="margin:0">
       <p style="margin:0;font-size:13px;color:var(--ink-soft)">Jumlah dipohon</p>
       <p style="margin:0 0 8px;font-size:26px;font-weight:600">${RM(r.amount)}</p>
