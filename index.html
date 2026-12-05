@@ -223,7 +223,7 @@ const db = getFirestore(app);
 try { enableIndexedDbPersistence(db).catch(() => {}); } catch (e) {}
 
 // Tampal URL Web App Google Apps Script di sini (rujuk arahan setup)
-const SHEET_URL = 'https://script.google.com/macros/s/AKfycbxflDHzWeeILX9_hLZHlmPIiyPsVPN5bd4shAluxHHzZ9YztX8U8y8a0xC_WZ3gP8fO/exec';
+const SHEET_URL = 'https://script.google.com/macros/s/AKfycby7LV2CZa9EGWpNhDWjDY0TO_Zh2fSTayhe3QyFGZTzNEJfURd2oT9_KKPMEnR5YX2B/exec';
 
 const S = { user:null, fid:localStorage.getItem('fid'), family:null, member:null, fees:[], requests:[], cadangan:[], bayaran:[], barang:[], aktiviti:[], rolling:false, tab:'home', unsub:[] };
 const $ = id => document.getElementById(id);
