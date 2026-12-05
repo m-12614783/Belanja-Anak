@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Belanja Anak</title>
+<style>
+:root {
+  --ink: #2A1B4D;
+  --ink-soft: #6B5C86;
+  --paper: #FFF7EE;
+  --card: #FFFFFF;
+  --line: #EADFD3;
+  --moss: #0F9488;
+  --amber: #C2410C;
+  --amber-bg: #FFE9C7;
+  --clay: #D6336C;
+  --clay-bg: #FFE0EA;
+  --sage-bg: #D5F5EF;
+  --radius: 12px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.5;
+  min-height: 100vh;
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+}
+button { font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 12px 16px; min-height: 44px; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--moss); outline-offset: 2px; }
+button.primary { background: var(--moss); color: #fff; border-color: var(--moss); }
+button.danger { color: var(--clay); border-color: var(--clay-bg); background: var(--clay-bg); }
+button.ghost { border-color: transparent; background: transparent; color: var(--moss); }
+input, select, textarea { font: inherit; width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); min-height: 44px; }
+label { display: block; font-size: 14px; color: var(--ink-soft); margin: 14px 0 6px; }
+
+header.top { background: var(--ink); color: #fff; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+header.top h1 { font-size: 18px; margin: 0; font-weight: 600; }
+.switch { display: flex; background: rgba(255,255,255,0.12); border-radius: 999px; padding: 3px; }
+.switch button { border: none; background: transparent; color: #fff; padding: 8px 14px; min-height: 36px; border-radius: 999px; }
+.switch button[aria-pressed="true"] { background: #fff; color: var(--ink); }
+
+main { max-width: 480px; margin: 0 auto; padding: 16px 16px 96px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
+.hero { background: var(--ink); color: #fff; border-radius: var(--radius); padding: 18px; margin-bottom: 12px; }
+.hero p { margin: 0; color: #C9D8D1; font-size: 14px; }
+.hero .amount { font-size: 30px; font-weight: 600; margin: 4px 0 0; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.stat { border-radius: var(--radius); padding: 14px; background: var(--sage-bg); }
+.stat.warn { background: var(--amber-bg); }
+.stat.warn strong { color: var(--amber); }
+.stat p { margin: 0; font-size: 13px; color: var(--ink-soft); }
+.stat strong { font-size: 20px; }
+h2 { font-size: 16px; margin: 20px 0 8px; font-weight: 600; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: none; }
+.row small { display: block; color: var(--ink-soft); font-size: 13px; }
+.badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.b-dihantar { background: var(--amber-bg); color: var(--amber); }
+.b-lulus { background: var(--sage-bg); color: var(--moss); }
+.b-dibayar { background: var(--ink); color: #fff; }
+.b-ditolak { background: var(--clay-bg); color: var(--clay); }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.hint { font-size: 13px; color: var(--ink-soft); margin: 8px 0 0; }
+.confirm { border: 1px solid var(--amber); background: var(--amber-bg); border-radius: var(--radius); padding: 14px; margin-top: 14px; }
+.confirm p { margin: 0 0 10px; font-size: 14px; }
+.notif { font-size: 14px; padding: 10px 12px; border-left: 3px solid var(--moss); background: #fff; border-radius: 8px; margin-bottom: 8px; }
+.empty { text-align: center; color: var(--ink-soft); padding: 24px 8px; }
+
+nav.bottom { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); display: flex; justify-content: space-around; padding: 6px 0 calc(6px + var(--safe-bottom)); }
+nav.bottom button { border: none; background: transparent; min-height: 52px; flex: 1; font-size: 13px; color: var(--ink-soft); }
+nav.bottom button[aria-current="page"] { color: var(--moss); font-weight: 600; }
+
+dialog { border: none; border-radius: 16px; padding: 20px; width: min(92vw, 420px); }
+dialog::backdrop { background: rgba(23,51,45,0.45); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1 style="display:flex;align-items:center;gap:10px"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#FFC94D"/><circle cx="16" cy="16" r="9" fill="#FF6B6B"/><path d="M16 11.5v9M11.5 16h9" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>Belanja Anak</h1>
+  <div class="switch" role="group" aria-label="Pilih peranan">
+    <button id="roleParent" aria-pressed="true">Ibu bapa</button>
+    <button id="roleChild" aria-pressed="false">Anak</button>
+  </div>
+</header>
+
+<main id="app"></main>
+
+<nav class="bottom" id="nav"></nav>
+
+<dialog id="dlg">
+  <form method="dialog" id="dlgForm"></form>
+</dialog>
+
+<script>
+// Data kekal dalam memori sesi ini sahaja. Ganti dengan storan sebenar kemudian.
+const state = {
+  role: 'parent',
+  tab: 'home',
+  children: ['Aiman', 'Nur'],
+  fees: [
+    { id: 'f1', child: 'Aiman', name: 'Yuran sekolah', total: 1200, paid: 800, due: '2026-12-20' },
+    { id: 'f2', child: 'Aiman', name: 'Asrama makan', total: 900, paid: 500, due: '2026-12-31' },
+    { id: 'f3', child: 'Nur', name: 'Yuran sekolah', total: 1200, paid: 1200, due: '2026-12-20' },
+    { id: 'f4', child: 'Nur', name: 'Asrama makan', total: 900, paid: 300, due: '2026-12-31' }
+  ],
+  requests: [
+    { id: 'r1', child: 'Aiman', feeId: 'f1', amount: 230, purpose: 'Buku teks Tingkatan 2', date: '2026-12-12', note: 'Buku sains dan matematik sahaja.', status: 'dihantar', proof: null, payer: null },
+    { id: 'r2', child: 'Nur', feeId: 'f4', amount: 300, purpose: 'Makan asrama Disember', date: '2026-12-10', note: '', status: 'dihantar', proof: null, payer: null }
+  ],
+  notifs: []
+};
+
+const RM = n => 'RM ' + Number(n).toLocaleString('ms-MY', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const balance = f => f.total - f.paid;
+const feesOf = child => state.fees.filter(f => f.child === child);
+const owedOf = child => feesOf(child).reduce((s, f) => s + balance(f), 0);
+const tarikh = d => new Date(d + 'T00:00:00').toLocaleDateString('ms-MY', { day: 'numeric', month: 'short' });
+const STATUS = { dihantar: 'Menunggu semakan', lulus: 'Diluluskan, belum dibayar', dibayar: 'Dibayar', ditolak: 'Ditolak' };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const app = document.getElementById('app');
+const nav = document.getElementById('nav');
+const dlg = document.getElementById('dlg');
+const dlgForm = document.getElementById('dlgForm');
+
+function notify(msg) { state.notifs.unshift(msg); }
+function badge(s) { return `<span class="badge b-${s}">${STATUS[s]}</span>`; }
+
+function setRole(r) {
+  state.role = r;
+  state.tab = 'home';
+  document.getElementById('roleParent').setAttribute('aria-pressed', r === 'parent');
+  document.getElementById('roleChild').setAttribute('aria-pressed', r === 'child');
+  render();
+}
+document.getElementById('roleParent').onclick = () => setRole('parent');
+document.getElementById('roleChild').onclick = () => setRole('child');
+
+function setTab(t) { state.tab = t; render(); }
+
+function renderNav() {
+  const tabs = state.role === 'parent'
+    ? [['home', 'Laman utama'], ['semak', 'Semak'], ['yuran', 'Yuran'], ['notif', 'Notifikasi']]
+    : [['home', 'Laman utama'], ['mohon', 'Mohon bayaran'], ['status', 'Permohonan saya']];
+  nav.innerHTML = tabs.map(([k, label]) =>
+    `<button data-tab="${k}" ${state.tab === k ? 'aria-current="page"' : ''}>${label}</button>`).join('');
+  nav.querySelectorAll('button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+}
+
+function render() {
+  renderNav();
+  if (state.role === 'parent') renderParent();
+  else renderChild();
+}
+
+/* ---------- IBU BAPA ---------- */
+function renderParent() {
+  const pending = state.requests.filter(r => r.status === 'dihantar');
+  const totalOwed = state.children.reduce((s, c) => s + owedOf(c), 0);
+  const nearest = state.fees.filter(f => balance(f) > 0).sort((a, b) => a.due.localeCompare(b.due))[0];
+
+  if (state.tab === 'home') {
+    app.innerHTML = `
+      <div class="hero">
+        <p>Jumlah tertunggak keseluruhan</p>
+        <div class="amount">${RM(totalOwed)}</div>
+        <p>Untuk ${state.children.length} anak</p>
+      </div>
+      <div class="stats">
+        <div class="stat warn"><p>Menunggu semakan</p><strong>${pending.length}</strong></div>
+        <div class="stat"><p>Tarikh tutup terdekat</p><strong>${nearest ? tarikh(nearest.due) : '-'}</strong></div>
+      </div>
+      <h2>Permohonan menunggu</h2>
+      <div class="card">${pending.length ? pending.map(r => `
+        <div class="row">
+          <div><strong>${esc(r.purpose)}</strong><small>${esc(r.child)} · ${RM(r.amount)}</small></div>
+          <button class="ghost" data-open="${r.id}">Semak</button>
+        </div>`).join('') : '<div class="empty">Tiada permohonan menunggu.</div>'}
+      </div>`;
+    bindOpen();
+    return;
+  }
+
+  if (state.tab === 'semak') {
+    const list = state.requests.slice().sort((a, b) => b.date.localeCompare(a.date));
+    app.innerHTML = `<h2>Semua permohonan</h2><div class="card">${list.map(r => `
+      <div class="row">
+        <div><strong>${esc(r.purpose)}</strong><small>${esc(r.child)} · ${RM(r.amount)} · ${tarikh(r.date)}</small></div>
+        ${r.status === 'dihantar' ? `<button class="ghost" data-open="${r.id}">Semak</button>` : badge(r.status)}
+      </div>`).join('')}</div>`;
+    bindOpen();
+    return;
+  }
+
+  if (state.tab === 'yuran') {
+    app.innerHTML = state.children.map(c => `
+      <h2>${esc(c)}</h2>
+      <div class="card">${feesOf(c).map(f => `
+        <div class="row">
+          <div><strong>${esc(f.name)}</strong><small>Tutup ${tarikh(f.due)} · dibayar ${RM(f.paid)} daripada ${RM(f.total)}</small></div>
+          <div style="text-align:right"><strong>${RM(balance(f))}</strong><button class="ghost" data-pay="${f.id}">Rekod bayaran</button></div>
+        </div>`).join('')}
+      </div>`).join('') + `<button style="width:100%;margin-top:8px" id="addFee">+ Tambah yuran</button>`;
+    app.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => openPay(b.dataset.pay));
+    document.getElementById('addFee').onclick = openAddFee;
+    return;
+  }
+
+  if (state.tab === 'notif') {
+    app.innerHTML = state.notifs.length
+      ? state.notifs.map(n => `<div class="notif">${esc(n)}</div>`).join('')
+      : '<div class="empty">Tiada notifikasi lagi.</div>';
+  }
+}
+
+function bindOpen() {
+  app.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openReview(b.dataset.open));
+}
+
+function openReview(id) {
+  const r = state.requests.find(x => x.id === id);
+  const fee = state.fees.find(f => f.id === r.feeId);
+  const after = owedOf(r.child) - r.amount;
+  dlgForm.innerHTML = `
+    <h2 style="margin-top:0">Semak permohonan</h2>
+    <div class="card" style="margin:0">
+      <p style="margin:0;font-size:13px;color:var(--ink-soft)">Jumlah dipohon</p>
+      <p style="margin:0 0 8px;font-size:26px;font-weight:600">${RM(r.amount)}</p>
+      <p style="margin:0">Pemohon: ${esc(r.child)}</p>
+      <p style="margin:0">Tujuan: ${esc(r.purpose)}</p>
+      <p style="margin:0">Yuran: ${esc(fee.name)}</p>
+      <p style="margin:0">Tarikh hantar: ${tarikh(r.date)}</p>
+      ${r.note ? `<p style="margin:8px 0 0;color:var(--ink-soft)">Nota: ${esc(r.note)}</p>` : ''}
+    </div>
+    <p class="hint">Baki tertunggak ${esc(r.child)} selepas permohonan ini: ${RM(after)}</p>
+    <div class="actions">
+      <button type="button" class="danger" id="tolak">Tolak</button>
+      <button type="button" class="primary" id="luluskan">Luluskan</button>
+    </div>
+    <div class="confirm" id="conf" hidden>
+      <p><strong>Luluskan permohonan ini?</strong><br>Kelulusan muktamad dan tidak boleh ditarik balik. Anak akan diberi notifikasi.</p>
+      <div class="actions">
+        <button type="button" id="batal">Batal</button>
+        <button type="button" class="primary" id="sahkan">Sahkan</button>
+      </div>
+    </div>
+    <button type="button" class="ghost" style="width:100%;margin-top:10px" id="tutup">Tutup</button>`;
+  dlg.showModal();
+  document.getElementById('tutup').onclick = () => dlg.close();
+  document.getElementById('luluskan').onclick = () => document.getElementById('conf').hidden = false;
+  document.getElementById('batal').onclick = () => document.getElementById('conf').hidden = true;
+  document.getElementById('sahkan').onclick = () => {
+    r.status = 'lulus';
+    notify(`Permohonan ${r.purpose} oleh ${r.child} diluluskan. Sila bayar ${RM(r.amount)}.`);
+    dlg.close(); render();
+  };
+  document.getElementById('tolak').onclick = () => {
+    r.status = 'ditolak';
+    notify(`Permohonan ${r.purpose} oleh ${r.child} ditolak. Anda boleh hantar semula.`);
+    dlg.close(); render();
+  };
+}
+
+function openPay(feeId) {
+  const f = state.fees.find(x => x.id === feeId);
+  const lulus = state.requests.filter(r => r.feeId === feeId && r.status === 'lulus');
+  dlgForm.innerHTML = `
+    <h2 style="margin-top:0">Rekod bayaran</h2>
+    <p class="hint">${esc(f.child)} · ${esc(f.name)} · baki ${RM(balance(f))}</p>
+    <label for="amt">Jumlah dibayar (RM)</label>
+    <input id="amt" type="number" min="1" max="${balance(f)}" value="${balance(f)}" inputmode="decimal">
+    <p class="hint" id="err" style="color:var(--clay)" hidden></p>
+    <div class="actions">
+      <button type="button" id="batal">Batal</button>
+      <button type="button" class="primary" id="simpan">Simpan</button>
+    </div>
+    ${lulus.length ? '<p class="hint">Permohonan diluluskan untuk yuran ini akan ditanda dibayar apabila jumlah penuh dijelaskan.</p>' : ''}`;
+  dlg.showModal();
+  document.getElementById('batal').onclick = () => dlg.close();
+  document.getElementById('simpan').onclick = () => {
+    const v = Number(document.getElementById('amt').value);
+    const err = document.getElementById('err');
+    if (!v || v <= 0 || v > balance(f)) {
+      err.textContent = 'Masukkan jumlah antara RM 1 dan ' + RM(balance(f)) + '.';
+      err.hidden = false; return;
+    }
+    f.paid += v;
+    lulus.forEach(r => { if (balance(f) <= 0) r.status = 'dibayar'; });
+    notify(`Bayaran ${RM(v)} untuk ${f.name} (${f.child}) direkod.`);
+    dlg.close(); render();
+  };
+}
+
+function openAddFee() {
+  dlgForm.innerHTML = `
+    <h2 style="margin-top:0">Tambah yuran</h2>
+    <label for="fc">Anak</label>
+    <select id="fc">${state.children.map(c => `<option>${esc(c)}</option>`).join('')}</select>
+    <label for="fn">Nama yuran</label>
+    <input id="fn" placeholder="Contoh: Yuran koperasi">
+    <label for="ft">Jumlah (RM)</label>
+    <input id="ft" type="number" min="1" inputmode="decimal">
+    <label for="fd">Tarikh tutup</label>
+    <input id="fd" type="date">
+    <p class="hint" id="err" style="color:var(--clay)" hidden></p>
+    <div class="actions">
+      <button type="button" id="batal">Batal</button>
+      <button type="button" class="primary" id="simpan">Simpan</button>
+    </div>`;
+  dlg.showModal();
+  document.getElementById('batal').onclick = () => dlg.close();
+  document.getElementById('simpan').onclick = () => {
+    const n = document.getElementById('fn').value.trim();
+    const t = Number(document.getElementById('ft').value);
+    const d = document.getElementById('fd').value;
+    if (!n || !t || !d) {
+      const err = document.getElementById('err');
+      err.textContent = 'Lengkapkan nama, jumlah dan tarikh tutup.';
+      err.hidden = false; return;
+    }
+    state.fees.push({ id: 'f' + Date.now(), child: document.getElementById('fc').value, name: n, total: t, paid: 0, due: d });
+    dlg.close(); render();
+  };
+}
+
+/* ---------- ANAK ---------- */
+let who = 'Aiman';
+
+function renderChild() {
+  const owed = owedOf(who);
+
+  if (state.tab === 'home') {
+    app.innerHTML = `
+      <div class="card" style="margin-bottom:12px">
+        <label for="who" style="margin-top:0">Saya ialah</label>
+        <select id="who">${state.children.map(c => `<option ${c === who ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+      </div>
+      <div class="hero">
+        <p>Baki tertunggak anda</p>
+        <div class="amount">${RM(owed)}</div>
+        <p>Hanya untuk dilihat. Tiada perubahan boleh dibuat di sini.</p>
+      </div>
+      <h2>Senarai yuran</h2>
+      <div class="card">${feesOf(who).map(f => `
+        <div class="row">
+          <div><strong>${esc(f.name)}</strong><small>Tutup ${tarikh(f.due)}</small></div>
+          <strong>${RM(balance(f))}</strong>
+        </div>`).join('')}
+      </div>`;
+    document.getElementById('who').onchange = e => { who = e.target.value; render(); };
+    return;
+  }
+
+  if (state.tab === 'mohon') {
+    const opts = feesOf(who).filter(f => balance(f) > 0);
+    app.innerHTML = opts.length ? `
+      <h2 style="margin-top:0">Mohon bayaran</h2>
+      <div class="card">
+        <label for="mf">Yuran</label>
+        <select id="mf">${opts.map(f => `<option value="${f.id}">${esc(f.name)} (baki ${RM(balance(f))})</option>`).join('')}</select>
+        <label for="ma">Jumlah (RM)</label>
+        <input id="ma" type="number" min="1" inputmode="decimal">
+        <label for="mp">Tujuan</label>
+        <input id="mp" placeholder="Contoh: Buku teks Tingkatan 2">
+        <label for="md">Tarikh perlu dibayar</label>
+        <input id="md" type="date">
+        <label for="mn">Nota (pilihan)</label>
+        <textarea id="mn" rows="3"></textarea>
+        <p class="hint" id="err" style="color:var(--clay)" hidden></p>
+        <button class="primary" id="hantar" style="width:100%;margin-top:14px">Hantar permohonan</button>
+      </div>` : '<div class="empty">Tiada yuran tertunggak untuk dimohon.</div>';
+    const btn = document.getElementById('hantar');
+    if (btn) btn.onclick = () => {
+      const fid = document.getElementById('mf').value;
+      const amt = Number(document.getElementById('ma').value);
+      const p = document.getElementById('mp').value.trim();
+      const d = document.getElementById('md').value;
+      const f = state.fees.find(x => x.id === fid);
+      const err = document.getElementById('err');
+      if (!amt || amt <= 0 || amt > balance(f)) { err.textContent = 'Jumlah mesti antara RM 1 dan ' + RM(balance(f)) + '.'; err.hidden = false; return; }
+      if (!p || !d) { err.textContent = 'Isi tujuan dan tarikh.'; err.hidden = false; return; }
+      state.requests.push({ id: 'r' + Date.now(), child: who, feeId: fid, amount: amt, purpose: p, date: new Date().toISOString().slice(0, 10), note: document.getElementById('mn').value.trim(), status: 'dihantar', proof: null, payer: null });
+      notify(`${who} menghantar permohonan ${p} (${RM(amt)}).`);
+      state.tab = 'status'; render();
+    };
+    return;
+  }
+
+  if (state.tab === 'status') {
+    const mine = state.requests.filter(r => r.child === who).sort((a, b) => b.date.localeCompare(a.date));
+    app.innerHTML = `<h2 style="margin-top:0">Permohonan saya</h2><div class="card">${mine.length ? mine.map(r => `
+      <div class="row" style="flex-wrap:wrap">
+        <div><strong>${esc(r.purpose)}</strong><small>${RM(r.amount)} · ${tarikh(r.date)}</small></div>
+        ${badge(r.status)}
+        ${r.status === 'ditolak' ? `<div style="width:100%;margin-top:8px"><button class="ghost" data-resend="${r.id}">Hantar semula</button></div>` : ''}
+      </div>`).join('') : '<div class="empty">Belum ada permohonan.</div>'}</div>`;
+    app.querySelectorAll('[data-resend]').forEach(b => b.onclick = () => {
+      const old = state.requests.find(x => x.id === b.dataset.resend);
+      state.requests.push({ ...old, id: 'r' + Date.now(), status: 'dihantar', date: new Date().toISOString().slice(0, 10) });
+      notify(`${who} menghantar semula permohonan ${old.purpose}.`);
+      render();
+    });
+  }
+}
+
+// Notifikasi untuk anak: papar apabila status berubah (demo dalam sesi yang sama)
+render();
+</script>
+</body>
+</html>
