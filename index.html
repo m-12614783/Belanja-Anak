@@ -164,6 +164,14 @@ nav.bottom .seg button { color: rgba(255,255,255,.78); text-shadow: none; }
 nav.bottom .seg button[aria-current="page"] { color: #FFD60A; font-weight: 700; }
 nav.bottom .seg.dragging .ind { transition: none; }
 nav.bottom .seg { touch-action: pan-x; }
+
+/* Pemilih mod kamera: label bergerak, kapsul tetap di tengah */
+nav.bottom .seg { display:block; position:relative; overflow:hidden; padding:0; max-width:100%; }
+nav.bottom .track { display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; padding:5px calc(50% - 50px); align-items:center; touch-action:pan-x; }
+nav.bottom .track::-webkit-scrollbar { display:none; }
+nav.bottom .seg button { flex:0 0 auto; width:auto; }
+nav.bottom .seg .ind { position:absolute; top:5px; bottom:5px; left:50%; width:100px; transform:translateX(-50%); border-radius:999px; pointer-events:none; z-index:2; background:linear-gradient(165deg, rgba(255,255,255,.34), rgba(255,255,255,.1) 70%); border:1px solid rgba(255,255,255,.6); box-shadow: inset 0 1px 0 rgba(255,255,255,.65), 0 6px 16px rgba(0,0,0,.35); }
+nav.bottom .seg button { position:relative; z-index:1; }
 </style>
 </head>
 <body>
@@ -250,36 +258,40 @@ function showDlg(html) { dlgForm.innerHTML = html; dlg.showModal(); }
 function clearSubs() { S.unsub.forEach(u => u()); S.unsub = []; }
 
 
-/* Seret pemilih untuk tukar tab */
+/* Seret pemilih untuk tukar tab (label bergerak di bawah kapsul tetap) */
 (function () {
-  let dragging = false;
-  const tabAt = x => [...$('nav').querySelectorAll('[data-tab]')].find(b => {
-    const r = b.getBoundingClientRect(); return x >= r.left && x <= r.right;
-  });
+  let active = false, moved = false, startX = 0, startScroll = 0;
+  const trk = () => $('nav').querySelector('.track');
   $('nav').addEventListener('pointerdown', e => {
-    if (!e.target.closest('.seg')) return;
-    dragging = true;
-    $('seg')?.classList.add('dragging');
+    const t = e.target.closest('.track');
+    if (!t) return;
+    active = true; moved = false; startX = e.clientX; startScroll = t.scrollLeft;
+    t.style.scrollBehavior = 'auto';
   });
   window.addEventListener('pointermove', e => {
-    if (!dragging) return;
-    const b = tabAt(e.clientX);
-    const ind = $('seg')?.querySelector('.ind');
-    if (b && ind) { ind.style.left = b.offsetLeft + 'px'; ind.style.width = b.offsetWidth + 'px'; }
+    if (!active) return;
+    const t = trk(); if (!t) return;
+    const dx = e.clientX - startX;
+    if (Math.abs(dx) > 6) moved = true;
+    t.scrollLeft = startScroll - dx;
   });
-  window.addEventListener('pointercancel', () => {
-    dragging = false;
-    $('seg')?.classList.remove('dragging');
-    moveInd($('seg'));
-  });
-  window.addEventListener('pointerup', e => {
-    if (!dragging) return;
-    dragging = false;
-    $('seg')?.classList.remove('dragging');
-    const b = tabAt(e.clientX);
-    if (b && b.dataset.tab !== S.tab) { S.tab = b.dataset.tab; render(); }
+  const selesai = () => {
+    if (!active) return;
+    active = false;
+    const t = trk(); if (!t) return;
+    t.style.scrollBehavior = '';
+    if (!moved) return;
+    const pusat = t.scrollLeft + t.clientWidth / 2;
+    let best = null, bd = Infinity;
+    t.querySelectorAll('[data-tab]').forEach(b => {
+      const d = Math.abs(b.offsetLeft + b.offsetWidth / 2 - pusat);
+      if (d < bd) { bd = d; best = b; }
+    });
+    if (best && best.dataset.tab !== S.tab) { S.tab = best.dataset.tab; render(); }
     else moveInd($('seg'));
-  });
+  };
+  window.addEventListener('pointerup', selesai);
+  window.addEventListener('pointercancel', selesai);
 })();
 /* ---------- TINDAKAN TAMBAHAN ---------- */
 function askConfirm(text, label, action) {
@@ -498,10 +510,17 @@ function renderPenjaga() {
 
 /* ---------- PEMILIH HALAMAN & MANUAL ---------- */
 function moveInd(seg) {
-  const ind = seg?.querySelector('.ind'), b = seg?.querySelector('[aria-current]');
-  if (!ind || !b) return;
-  ind.style.left = b.offsetLeft + 'px';
-  ind.style.width = b.offsetWidth + 'px';
+  if (!seg) return;
+  if (seg.id === 'mseg') {
+    const ind = seg.querySelector('.ind'), b = seg.querySelector('[aria-current]');
+    if (!ind || !b) return;
+    ind.style.left = b.offsetLeft + 'px';
+    ind.style.width = b.offsetWidth + 'px';
+    return;
+  }
+  const track = seg.querySelector('.track'), b = track?.querySelector('[aria-current]');
+  if (!track || !b) return;
+  track.scrollTo({ left: b.offsetLeft + b.offsetWidth / 2 - track.clientWidth / 2, behavior: 'smooth' });
 }
 function showManualRole(role) {
   document.querySelectorAll('#mseg button').forEach(b => b.setAttribute('aria-current', b.dataset.m === role ? 'page' : ''));
@@ -685,11 +704,10 @@ function render() {
     ? [['home','Laman'],['semak','Semak'],['yuran','Yuran'],['ringkasan','Ringkas'],['barang','Barang']]
     : [['home','Laman'],['mohon','Mohon'],['cadang','Cadang'],['status','Status'],['barang','Barang']];
   if (!tabs.some(t => t[0] === S.tab)) S.tab = 'home';
-  $('nav').innerHTML = `<div class="seg" id="seg"><span class="ind"></span>${tabs.map(([k, l]) =>
-    `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('')}</div>`;
+  $('nav').innerHTML = `<div class="seg" id="seg"><div class="track" id="track">${tabs.map(([k, l]) =>
+    `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('')}</div><span class="ind"></span></div>`;
   $('nav').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); });
   moveInd($('seg'));
-  $('seg').querySelector('[aria-current]')?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
   isParent() ? renderParent() : S.member?.role === 'penjaga' ? renderPenjaga() : renderChild();
   bindAll();
 }
