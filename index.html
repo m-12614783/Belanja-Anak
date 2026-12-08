@@ -178,6 +178,13 @@ nav.bottom .track button { background:transparent !important; border:none !impor
 nav.bottom .track button[aria-current="page"] { color:#FFD60A !important; font-weight:700 !important; }
 nav.bottom .seg .ind { backdrop-filter:none !important; -webkit-backdrop-filter:none !important; background:linear-gradient(165deg, rgba(255,255,255,.22), rgba(255,255,255,.08)) !important; }
 nav.bottom .seg { background:linear-gradient(180deg, rgba(48,48,54,.9), rgba(10,10,14,.92)) !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important; }
+
+/* Mod teks besar untuk anak */
+body.besar { font-size:20px; }
+body.besar button { min-height:56px; font-size:19px; }
+body.besar input, body.besar select, body.besar textarea { font-size:19px; min-height:56px; }
+body.besar small, body.besar .hint { font-size:16px; }
+body.besar nav.bottom .track button { font-size:15px !important; }
 </style>
 </head>
 <body>
@@ -260,6 +267,7 @@ const childNames = () => S.family?.anak || [];
 const famCol = name => collection(db, 'families', S.fid, name);
 const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
 const dlg = $('dlg'), dlgForm = $('dlgForm');
+if (localStorage.getItem('besar')) document.body.classList.add('besar');
 function showDlg(html) { dlgForm.innerHTML = html; dlg.showModal(); }
 function clearSubs() { S.unsub.forEach(u => u()); S.unsub = []; }
 
@@ -410,6 +418,8 @@ function bahagianBelanja() {
   const sasaran = t?.sasaran || 0, kumpul = simpananJumlah(nama);
   const pct = sasaran ? Math.min(100, Math.round(kumpul / sasaran * 100)) : 0;
   return `
+    ${lencanaHtml(nama)}
+    <div style="text-align:right"><button class="ghost" data-besar>Mod teks besar: ${document.body.classList.contains('besar') ? 'HIDUP' : 'MATI'}</button></div>
     <h2>Belanja saya</h2>
     <div class="card">
       <div class="row"><div><strong>Bulan ini</strong><small>${had ? `Had ${RM(had)}` : 'Belum ada had'}</small></div>
@@ -424,7 +434,9 @@ function bahagianBelanja() {
     <div class="card">
       ${t ? `<p style="margin:0 0 6px"><strong>${esc(t.matlamat)}</strong> · sasaran ${RM(sasaran)}</p>
         <div class="bar"><div style="width:${pct}%"></div></div>
-        <p class="hint">Dikumpul ${RM(kumpul)} (${pct}%)</p>` : '<p class="hint">Tetapkan matlamat simpanan anda.</p>'}
+        <p class="hint">Dikumpul ${RM(kumpul)} (${pct}%)</p>
+        ${t && pct >= 80 && pct < 100 ? `<p class="hint" style="color:var(--amber)">Hampir sampai! Tinggal ${RM(sasaran - kumpul)} lagi.</p>` : ''}
+        ${t && pct >= 100 ? '<p class="hint" style="color:var(--moss)">Tahniah, sasaran tercapai!</p>' : ''}` : '<p class="hint">Tetapkan matlamat simpanan anda.</p>'}
       <label for="tm">Matlamat</label><input id="tm" placeholder="Contoh: Jersi sukan" value="${esc(t?.matlamat || '')}">
       <label for="ts">Sasaran (RM)</label><input id="ts" type="number" min="1" value="${sasaran || ''}" inputmode="decimal">
       <button id="simpanTabung" style="width:100%;margin-top:10px">Simpan matlamat</button>
@@ -556,6 +568,9 @@ async function muatAdmin() {
   renderAdmin();
 }
 
+let adminFilter = 'semua', adminSort = 'akhir', adminQuery = '';
+const ahliK = k => k.peranan.parent + k.peranan.child + k.peranan.penjaga;
+
 function renderAdmin() {
   if (adminLoading) { $('app').innerHTML = '<div class="center">Memuatkan data...</div>'; return; }
   if (!adminCache) {
@@ -565,29 +580,146 @@ function renderAdmin() {
     on('muat', muatAdmin);
     return;
   }
-  const jumlahKeluarga = adminCache.length;
-  const menunggu = adminCache.reduce((s, k) => s + k.menunggu, 0);
-  const ahli = adminCache.reduce((s, k) => s + k.peranan.parent + k.peranan.child + k.peranan.penjaga, 0);
+  const tujuh = 7 * 864e5;
+  let senarai = adminCache.filter(k => k.id.toUpperCase().includes(adminQuery.toUpperCase()));
+  if (adminFilter === 'aktif') senarai = senarai.filter(k => k.akhir && Date.now() - k.akhir < tujuh);
+  if (adminFilter === 'menunggu') senarai = senarai.filter(k => k.menunggu > 0);
+  senarai.sort((a, b) => adminSort === 'akhir' ? b.akhir - a.akhir : adminSort === 'ahli' ? ahliK(b) - ahliK(a) : a.id.localeCompare(b.id));
+
   const masa = t => t ? new Date(t).toLocaleString('ms-MY', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-';
+  const ahli = adminCache.reduce((s, k) => s + ahliK(k), 0);
   $('app').innerHTML = `
     <div class="stats">
-      <div class="stat"><p>Keluarga</p><strong>${jumlahKeluarga}</strong></div>
+      <div class="stat"><p>Keluarga</p><strong>${adminCache.length}</strong></div>
       <div class="stat"><p>Jumlah ahli</p><strong>${ahli}</strong></div>
     </div>
     <div class="stats">
-      <div class="stat warn"><p>Permohonan menunggu</p><strong>${menunggu}</strong></div>
+      <div class="stat warn"><p>Permohonan menunggu</p><strong>${adminCache.reduce((s, k) => s + k.menunggu, 0)}</strong></div>
       <div class="stat"><p>Aktiviti keseluruhan</p><strong>${adminCache.reduce((s, k) => s + k.aktiviti, 0)}</strong></div>
     </div>
+    <div class="card">
+      <label for="cari" style="margin-top:0">Cari kod keluarga</label>
+      <input id="cari" value="${esc(adminQuery)}" placeholder="Contoh: 8TGX8Y">
+      <div class="actions">
+        <select id="tapis">
+          <option value="semua" ${adminFilter === 'semua' ? 'selected' : ''}>Semua</option>
+          <option value="aktif" ${adminFilter === 'aktif' ? 'selected' : ''}>Aktif 7 hari</option>
+          <option value="menunggu" ${adminFilter === 'menunggu' ? 'selected' : ''}>Ada permohonan menunggu</option>
+        </select>
+        <select id="susun">
+          <option value="akhir" ${adminSort === 'akhir' ? 'selected' : ''}>Aktiviti terakhir</option>
+          <option value="ahli" ${adminSort === 'ahli' ? 'selected' : ''}>Bilangan ahli</option>
+          <option value="kod" ${adminSort === 'kod' ? 'selected' : ''}>Kod</option>
+        </select>
+      </div>
+    </div>
     <button id="muat" class="ghost" style="width:100%">Muat semula data</button>
-    <h2>Senarai keluarga</h2>
-    ${adminCache.length ? adminCache.map(k => `<div class="card">
+    <h2>Senarai keluarga (${senarai.length})</h2>
+    ${senarai.length ? senarai.map(k => `<div class="card">
       <strong>Kod ${esc(k.id)}</strong><small style="display:block;color:var(--ink-soft)">Dicipta ${tarikh(k.dicipta)}</small>
       <div class="row"><small>Ibu bapa ${k.peranan.parent} · Anak ${k.peranan.child} · Penjaga ${k.peranan.penjaga}</small></div>
       <div class="row"><small>Yuran ${k.yuran} · Menunggu ${k.menunggu} · Aktiviti ${k.aktiviti}</small></div>
       <small style="color:var(--ink-soft)">Aktiviti terakhir: ${masa(k.akhir)}</small>
-    </div>`).join('') : '<div class="empty">Belum ada keluarga.</div>'}
-    <p class="hint">Paparan pentadbir hanya baca. Tiada tindakan boleh diubah dari sini.</p>`;
+      ${k.peranan.child === 0 && k.yuran === 0 && k.menunggu === 0 ? `<button class="danger" data-padam="${k.id}" style="width:100%;margin-top:10px">Padam keluarga kosong</button>` : ''}
+    </div>`).join('') : '<div class="empty">Tiada keluarga sepadan.</div>'}
+    <p class="hint">Paparan pentadbir hanya baca, kecuali padam keluarga kosong yang disahkan.</p>`;
+  $('cari').addEventListener('change', e => { adminQuery = e.target.value.trim(); renderAdmin(); });
+  $('tapis').addEventListener('change', e => { adminFilter = e.target.value; renderAdmin(); });
+  $('susun').addEventListener('change', e => { adminSort = e.target.value; renderAdmin(); });
   on('muat', muatAdmin);
+  document.querySelectorAll('[data-padam]').forEach(b => b.onclick = () => askAdminPadam(b.dataset.padam));
+}
+
+function askAdminPadam(fid) {
+  showDlg(`<h2 style="margin-top:0">Padam keluarga kosong</h2>
+    <p>Tindakan ini tidak boleh diundur. Taip kod <strong>${esc(fid)}</strong> untuk sahkan.</p>
+    <input id="kf" autocapitalize="characters">
+    <p class="err" id="err" hidden></p>
+    <div class="actions"><button type="button" id="batal">Batal</button><button type="button" class="danger" id="padam">Padam</button></div>`);
+  $('batal').onclick = () => dlg.close();
+  $('padam').onclick = async () => {
+    if ($('kf').value.trim().toUpperCase() !== fid) { $('err').textContent = 'Kod tidak sepadan.'; $('err').hidden = false; return; }
+    try {
+      await padamKeluarga(fid);
+      adminCache = adminCache.filter(k => k.id !== fid);
+      dlg.close();
+      renderAdmin();
+    } catch (e) {
+      console.error(e);
+      $('err').textContent = 'Tidak dapat padam. Keluarga mungkin masih ada anak, yuran atau permohonan.';
+      $('err').hidden = false;
+    }
+  };
+}
+
+async function padamKeluarga(fid) {
+  const fam = await getDoc(doc(db, 'families', fid));
+  if ((fam.data()?.anak || []).length) throw new Error('Masih ada anak');
+  const [mem, akt, fee, req] = await Promise.all(['members', 'aktiviti', 'fees', 'requests'].map(n => getDocs(collection(db, 'families', fid, n))));
+  if (fee.size || req.size) throw new Error('Masih ada data');
+  for (const d of mem.docs) await deleteDoc(d.ref);
+  for (const d of akt.docs) await deleteDoc(d.ref);
+  await deleteDoc(doc(db, 'families', fid));
+}
+
+/* ---------- TAMBAHAN: LEWAT, KALENDAR, LENCANA, IMPORT CSV ---------- */
+const lewat = f => balance(f) > 0 && !!f.due && f.due < today();
+
+function kalendarHtml() {
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const bulanKey = `${y}-${String(m + 1).padStart(2, '0')}`;
+  const hari = new Date(y, m + 1, 0).getDate();
+  const awal = new Date(y, m, 1).getDay();
+  const senarai = S.fees.filter(f => balance(f) > 0 && (f.due || '').startsWith(bulanKey)).sort((a, b) => a.due.localeCompare(b.due));
+  const tanda = new Set(senarai.map(f => Number(f.due.slice(8, 10))));
+  let sel = '';
+  for (let i = 0; i < awal; i++) sel += '<div></div>';
+  for (let d = 1; d <= hari; d++)
+    sel += `<div style="text-align:center;padding:6px 0;border-radius:8px;${tanda.has(d) ? 'background:#FFE0EA;color:#D6336C;font-weight:700' : ''}">${d}</div>`;
+  return `<h2>Kalendar tarikh tutup</h2><div class="card">
+    <strong>${now.toLocaleDateString('ms-MY', { month: 'long', year: 'numeric' })}</strong>
+    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px;font-size:13px">
+      ${['Ahd','Isn','Sel','Rab','Kha','Jum','Sab'].map(h => `<div style="text-align:center;color:var(--ink-soft)">${h}</div>`).join('')}${sel}
+    </div>
+    ${senarai.length ? senarai.map(f => `<div class="row"><div><strong>${esc(f.name)}</strong><small>${esc(f.child)} · tutup ${tarikh(f.due)}</small></div><strong>${RM(balance(f))}</strong></div>`).join('') : '<div class="empty">Tiada tarikh tutup bulan ini.</div>'}
+  </div>`;
+}
+
+function lencanaHtml(nama) {
+  const t = tabungFor(nama), had = hadFor(nama), bulan = belanjaBulan(nama), kumpul = simpananJumlah(nama);
+  const lencana = [];
+  if (kumpul > 0) lencana.push('💰 Mula menyimpan');
+  if (had && bulan <= had) lencana.push('✅ Dalam had belanja bulan ini');
+  if (t && t.sasaran && kumpul >= t.sasaran) lencana.push('🏆 Sasaran tabung tercapai');
+  return lencana.length ? `<div class="card" style="display:flex;gap:8px;flex-wrap:wrap">${lencana.map(x => `<span class="badge b-lulus" style="font-size:13px">${x}</span>`).join('')}</div>` : '';
+}
+
+function openImport() {
+  showDlg(`<h2 style="margin-top:0">Import rekod bayaran (CSV)</h2>
+    <p class="hint">Format: Tarikh, Anak, Yuran, Jumlah (RM). Baris pertama (tajuk) akan dilangkau. Nama anak dan yuran mesti sama dengan yang ada dalam app.</p>
+    <input id="fail" type="file" accept=".csv,text/csv">
+    <p class="err" id="err" hidden></p>
+    <div class="actions"><button type="button" id="batal">Batal</button><button type="button" class="primary" id="mula">Import</button></div>`);
+  $('batal').onclick = () => dlg.close();
+  $('mula').onclick = async () => {
+    const f = $('fail').files[0];
+    if (!f) { $('err').textContent = 'Pilih fail CSV dahulu.'; $('err').hidden = false; return; }
+    $('mula').disabled = true; $('mula').textContent = 'Mengimport...';
+    const baris = (await f.text()).split(/\r?\n/).filter(Boolean).slice(1);
+    let ok = 0, gagal = 0;
+    for (const b of baris) {
+      const [tarikhB, anak, yuranN, jumlahS] = b.split(',').map(x => x.replace(/^"|"$/g, '').replace(/""/g, '"').trim());
+      const fee = S.fees.find(x => x.child === anak && x.name === yuranN);
+      const jumlah = Number(jumlahS);
+      if (!fee || !jumlah) { gagal++; continue; }
+      const paid = (fee.paid || 0) + jumlah;
+      await addDoc(famCol('bayaran'), { feeId: fee.id, feeName: fee.name, child: fee.child, amount: jumlah, date: tarikhB || today(), resit: null });
+      await updateDoc(doc(db, 'families', S.fid, 'fees', fee.id), { paid });
+      fee.paid = paid; ok++;
+    }
+    log(`Import ${ok} rekod bayaran dari CSV${gagal ? ` (${gagal} dilangkau)` : ''}`);
+    dlg.close();
+  };
 }
 
 /* ---------- PEMILIH HALAMAN & MANUAL ---------- */
@@ -823,6 +955,12 @@ function bindAll() {
   on('addBarang', addBarang);
   on('hantar', sendRequest);
   on('hantarCad', sendCad);
+  document.querySelectorAll('[data-besar]').forEach(b => b.onclick = () => {
+    document.body.classList.toggle('besar');
+    localStorage.setItem('besar', document.body.classList.contains('besar') ? '1' : '');
+    render();
+  });
+  on('importCsv', openImport);
   on('jempPenjaga', () => openInvite('penjaga'));
   on('catatBelanja', catatBelanja);
   on('simpanTabung', simpanTabung);
@@ -919,7 +1057,7 @@ function renderParent() {
     $('app').innerHTML = receiptsHtml() + names.map(n => `
       <h2>${esc(n)}</h2>
       <div class="card">${feesFor(n).length ? feesFor(n).map(f => `
-        <div class="row"><div><strong>${esc(f.name)}</strong><small>Tutup ${tarikh(f.due)} · dibayar ${RM(f.paid || 0)} daripada ${RM(f.total)}</small></div>
+        <div class="row"><div><strong>${esc(f.name)}</strong>${lewat(f) ? ' <span class="badge b-ditolak">Lewat</span>' : ''}<small>Tutup ${tarikh(f.due)} · dibayar ${RM(f.paid || 0)} daripada ${RM(f.total)}</small></div>
         <div style="text-align:right"><strong>${RM(Math.max(balance(f), 0))}</strong><br>
         <button class="ghost" data-pay="${f.id}">Rekod bayaran</button> <button class="ghost" data-renew="${f.id}">Ulang</button> <button class="ghost" data-edit="${f.id}">Ubah</button> <button class="ghost" data-delfee="${f.id}">Padam</button></div></div>`).join('') : '<div class="empty">Belum ada yuran.</div>'}</div>`).join('')
       + `<button id="addFee" style="width:100%;margin-top:8px">+ Tambah yuran</button>
@@ -933,6 +1071,7 @@ function renderParent() {
         <div class="stat"><p>Dibayar bulan ini</p><strong>${RM(bulanIni)}</strong></div>
         <div class="stat"><p>Jumlah dibayar sejak mula</p><strong>${RM(jumlahBayar)}</strong></div>
       </div>
+      ${kalendarHtml()}
       ${bahagianBelanjaIbu()}
       ${carta()}
       <h2>Kemajuan setiap anak</h2>
@@ -944,6 +1083,7 @@ function renderParent() {
       }).join('') : '<div class="empty">Belum ada anak didaftarkan.</div>'}</div>
       <button id="csv" class="primary" style="width:100%">Muat turun rekod bayaran (CSV)</button>
       <div class="actions"><button id="csvYuran">Senarai yuran (CSV)</button><button id="csvPermohonan">Permohonan (CSV)</button></div>
+      <button id="importCsv" class="ghost" style="width:100%">Import rekod bayaran dari CSV</button>
       <p class="hint">Fail CSV boleh dibuka dengan Excel atau Google Sheets.</p>`;
   } else if (S.tab === 'barang') {
     $('app').innerHTML = barangHtml(true);
