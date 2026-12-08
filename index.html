@@ -216,7 +216,7 @@ nav.bottom .seg button { position:relative; z-index:1; }
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, onSnapshot, arrayUnion, writeBatch, enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, onSnapshot, arrayUnion, writeBatch, enableIndexedDbPersistence, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyAbEFjtAheKTWOAEIGcue6fu4-NbgwT844",
@@ -508,6 +508,82 @@ function renderPenjaga() {
     ${aktivitiHtml()}`;
 }
 
+/* ---------- PANEL PENTADBIR (BACA SAHAJA) ---------- */
+async function checkAdmin(user) {
+  try { return (await getDoc(doc(db, 'admin', user.uid))).exists(); }
+  catch (e) { return false; }
+}
+
+let adminCache = null, adminLoading = false;
+
+async function muatAdmin() {
+  adminLoading = true; renderAdmin();
+  try {
+    const fam = await getDocs(collection(db, 'families'));
+    const senarai = [];
+    for (const f of fam.docs) {
+      const [mem, fee, req, akt] = await Promise.all([
+        getDocs(collection(db, 'families', f.id, 'members')),
+        getDocs(collection(db, 'families', f.id, 'fees')),
+        getDocs(collection(db, 'families', f.id, 'requests')),
+        getDocs(collection(db, 'families', f.id, 'aktiviti'))
+      ]);
+      const peranan = { parent: 0, child: 0, penjaga: 0 };
+      mem.docs.forEach(d => { const r = d.data().role; peranan[r] = (peranan[r] || 0) + 1; });
+      senarai.push({
+        id: f.id,
+        dicipta: f.data().dicipta || '',
+        peranan,
+        yuran: fee.size,
+        menunggu: req.docs.filter(d => d.data().status === 'dihantar').length,
+        aktiviti: akt.size,
+        akhir: Math.max(0, ...akt.docs.map(d => d.data().masa || 0))
+      });
+    }
+    adminCache = senarai;
+  } catch (e) {
+    console.error(e);
+    adminCache = null;
+    $('app').insertAdjacentHTML('afterbegin', '<p class="err">Tidak dapat muat data. Semak peraturan Firestore untuk pentadbir.</p>');
+  }
+  adminLoading = false;
+  renderAdmin();
+}
+
+function renderAdmin() {
+  if (adminLoading) { $('app').innerHTML = '<div class="center">Memuatkan data...</div>'; return; }
+  if (!adminCache) {
+    $('app').innerHTML = `<div class="card"><h2 style="margin-top:0">Panel pentadbir</h2>
+      <p class="hint">Paparan baca sahaja untuk semua keluarga.</p>
+      <button class="primary" id="muat" style="width:100%;margin-top:10px">Muat data</button></div>`;
+    on('muat', muatAdmin);
+    return;
+  }
+  const jumlahKeluarga = adminCache.length;
+  const menunggu = adminCache.reduce((s, k) => s + k.menunggu, 0);
+  const ahli = adminCache.reduce((s, k) => s + k.peranan.parent + k.peranan.child + k.peranan.penjaga, 0);
+  const masa = t => t ? new Date(t).toLocaleString('ms-MY', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-';
+  $('app').innerHTML = `
+    <div class="stats">
+      <div class="stat"><p>Keluarga</p><strong>${jumlahKeluarga}</strong></div>
+      <div class="stat"><p>Jumlah ahli</p><strong>${ahli}</strong></div>
+    </div>
+    <div class="stats">
+      <div class="stat warn"><p>Permohonan menunggu</p><strong>${menunggu}</strong></div>
+      <div class="stat"><p>Aktiviti keseluruhan</p><strong>${adminCache.reduce((s, k) => s + k.aktiviti, 0)}</strong></div>
+    </div>
+    <button id="muat" class="ghost" style="width:100%">Muat semula data</button>
+    <h2>Senarai keluarga</h2>
+    ${adminCache.length ? adminCache.map(k => `<div class="card">
+      <strong>Kod ${esc(k.id)}</strong><small style="display:block;color:var(--ink-soft)">Dicipta ${tarikh(k.dicipta)}</small>
+      <div class="row"><small>Ibu bapa ${k.peranan.parent} · Anak ${k.peranan.child} · Penjaga ${k.peranan.penjaga}</small></div>
+      <div class="row"><small>Yuran ${k.yuran} · Menunggu ${k.menunggu} · Aktiviti ${k.aktiviti}</small></div>
+      <small style="color:var(--ink-soft)">Aktiviti terakhir: ${masa(k.akhir)}</small>
+    </div>`).join('') : '<div class="empty">Belum ada keluarga.</div>'}
+    <p class="hint">Paparan pentadbir hanya baca. Tiada tindakan boleh diubah dari sini.</p>`;
+  on('muat', muatAdmin);
+}
+
 /* ---------- PEMILIH HALAMAN & MANUAL ---------- */
 function moveInd(seg) {
   if (!seg) return;
@@ -545,6 +621,7 @@ onAuthStateChanged(auth, async user => {
   $('keluar').style.display = user ? 'inline-block' : 'none';
   if (!user) { $('peranLabel').textContent = ''; return renderLogin(); }
   if (user.providerData.some(p => p.providerId === 'password') && !user.emailVerified) return renderVerify(user);
+  S.isAdmin = await checkAdmin(user);
   if (!S.fid) return renderSetup();
   await loadMember();
 });
@@ -648,6 +725,10 @@ function renderSetup() {
     </div>`;
   on('cipta', createFamily);
   on('sertai', joinFamily);
+  if (S.isAdmin) {
+    $('app').insertAdjacentHTML('afterbegin', '<div class="card"><button id="panelAdmin" class="primary" style="width:100%">Panel pentadbir</button></div>');
+    on('panelAdmin', () => { S.tab = 'admin'; renderAdmin(); });
+  }
 }
 
 async function createFamily() {
@@ -703,11 +784,13 @@ function render() {
   const tabs = S.member?.role === 'penjaga' ? [['home','Laman']] : isParent()
     ? [['home','Laman'],['semak','Semak'],['yuran','Yuran'],['ringkasan','Ringkas'],['barang','Barang']]
     : [['home','Laman'],['mohon','Mohon'],['cadang','Cadang'],['status','Status'],['barang','Barang']];
+  if (S.isAdmin) tabs.push(['admin', 'Admin']);
   if (!tabs.some(t => t[0] === S.tab)) S.tab = 'home';
   $('nav').innerHTML = `<div class="seg" id="seg"><div class="track" id="track">${tabs.map(([k, l]) =>
     `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('')}</div><span class="ind"></span></div>`;
   $('nav').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); });
   moveInd($('seg'));
+  if (S.tab === 'admin' && S.isAdmin) return renderAdmin();
   isParent() ? renderParent() : S.member?.role === 'penjaga' ? renderPenjaga() : renderChild();
   bindAll();
 }
